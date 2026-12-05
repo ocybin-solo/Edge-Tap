@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Edge-tap joystick</title>
+<style>
+:root{--bg:#eef1f5;--panel:#fff;--pad:#dde4ee;--line:#b7c2d3;--text:#1a2030;--mute:#5b667a;--acc:#b86e00;--acc2:#0b7a9e;--btn:#f6f8fb;--onacc:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12151c;--panel:#1b2029;--pad:#232b38;--line:#3a4658;--text:#e6e9ef;--mute:#8a94a6;--acc:#f2b84b;--acc2:#5fb7d4;--btn:#171c25;--onacc:#12151c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12151c;--panel:#1b2029;--pad:#232b38;--line:#3a4658;--text:#e6e9ef;--mute:#8a94a6;--acc:#f2b84b;--acc2:#5fb7d4;--btn:#171c25;--onacc:#12151c;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:16px;max-width:1040px;margin:0 auto}
+@media (min-width:860px){main{grid-template-columns:minmax(0,1.1fr) minmax(320px,.9fr);align-items:start}}
+h1{font-size:20px;margin:0 0 2px}h2{font-size:15px;margin:0 0 8px}
+p.hint{margin:0 0 12px;color:var(--mute)}
+#stage{position:relative;width:min(100%,72vh,600px);aspect-ratio:1;margin:0 auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#pad{position:absolute;border-radius:50%;border:2px solid var(--line);background:linear-gradient(var(--line),var(--line)) center/1px 100% no-repeat,linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat,var(--pad)}
+#dot{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:var(--acc);display:none;pointer-events:none}
+#dot.show{display:block}
+#core{position:absolute;border-radius:50%;border:2px dashed var(--line);pointer-events:none}
+.gd{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;display:none;pointer-events:none;border:3px solid var(--bg)}
+.gd.show{display:block}
+#gl{background:#3ba3c7}#gr{background:#d65db1}
+#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;stroke:var(--acc);fill:none;stroke-width:2}
+#ring{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.btn{transition:opacity .15s}
+.btn path{fill:var(--btn);stroke:var(--acc2);stroke-width:2}
+.btn text{fill:var(--text);font-weight:600;text-anchor:middle;dominant-baseline:central}
+.btn.dim{opacity:.2}
+.btn.on path{fill:var(--acc);stroke:var(--acc)}.btn.on text{fill:var(--onacc)}
+#stage.edit .btn path{stroke-dasharray:5 4}
+.btn.sel path{stroke:var(--acc);stroke-width:4}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:10px;margin:8px 0}
+.row label{flex:0 0 96px;color:var(--mute)}
+.row input[type=range]{flex:1;min-width:0}
+.val{flex:0 0 52px;text-align:right}
+.num{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums}
+.read{display:flex;gap:14px;align-items:center}
+.read>div:first-child{flex:1;min-width:0}
+canvas{width:120px;height:120px;border-radius:8px;flex:none}
+button,select,input[type=text]{font:inherit;color:var(--text);background:var(--btn);border:1px solid var(--line);border-radius:8px;padding:6px 12px}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+input[type=text]{flex:1;min-width:0}
+#lg div{padding:3px 0;border-top:1px solid var(--line)}#lg div:first-child{border-top:0;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<section><div id="stage"><div id="pad"></div><div id="core"></div><svg id="ring"></svg><div id="dot"></div><div id="gl" class="gd"></div><div id="gr" class="gd"></div><svg id="ov"></svg></div></section>
+<aside>
+<h1>Edge-tap joystick</h1>
+<p class="hint">Start a touch on a small circle, then tap it or drag toward the stick. Touching the center circle locks them. A Steam Controller pad in joystick mode drives the same logic.</p>
+<div class="card"><h2>Readout</h2>
+<div class="read"><div>
+<div>Stick <span id="rs" class="num">idle</span></div>
+<div style="margin-top:6px">Button <span id="rb" class="num">none yet</span></div>
+<div style="margin-top:6px"><span style="color:#3ba3c7">●</span> Left stick <span id="gls" class="num">–</span></div>
+<div><span style="color:#d65db1">●</span> Right stick <span id="grs" class="num">–</span></div>
+<div id="gst" style="margin-top:6px;color:var(--mute)">No gamepad found. Press a button on it.</div>
+</div><canvas id="grid" width="240" height="240"></canvas></div></div>
+<div class="card"><h2>Menu</h2>
+<div class="row"><label>Buttons</label><button id="minus" aria-label="Remove button">−</button><span id="cnt" class="num val" style="flex:0 0 30px;text-align:center">14</span><button id="plus" aria-label="Add button">+</button></div>
+<div class="row"><label for="rot">Rotate</label><input id="rot" type="range" min="-180" max="180" value="0"><span id="rotv" class="num val">0°</span></div>
+<div class="row"><label for="sens">Sensitivity</label><input id="sens" type="range" min="50" max="200" value="100"><span id="sensv" class="num val">100%</span></div>
+<div class="row"><label for="inner">Center size</label><input id="inner" type="range" min="30" max="90" value="62"><span id="innerv" class="num val">62%</span></div>
+<div class="row"><label for="src">Edge-tap stick</label><select id="src"><option value="l">Left</option><option value="r">Right</option><option value="b">Both</option></select></div>
+<div class="row"><label for="czone">Center zone</label><input id="czone" type="range" min="10" max="50" value="25"><span id="czonev" class="num val">25%</span></div>
+<div class="row"><label for="hold">Center hold</label><input id="hold" type="range" min="0" max="400" step="10" value="150"><span id="holdv" class="num val">150ms</span></div>
+<div class="row"><label>Edit names</label><button id="edit" aria-pressed="false">Off</button></div>
+<div class="row"><label for="nm">Name</label><input id="nm" type="text" maxlength="12" placeholder="Tap a button in edit mode" disabled></div>
+<p class="hint" style="margin:6px 0 0">Button X runs 0 to 1 from the button to the far edge of the pad. Y is −1 to 1, positive to the right of the direction of travel.</p></div>
+<div class="card"><h2>Events</h2><div id="lg"></div></div>
+</aside>
+</main>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var stage=$('stage'),pad=$('pad'),core=$('core'),ring=$('ring'),gdl=$('gl'),gdr=$('gr'),dot=$('dot'),ov=$('ov'),grid=$('grid'),gx=grid.getContext('2d');
+var n=14,rot=0,sens=1,edit=false,sel=-1,names=[],els=[],pos=[],S=0,C=0,R=0,BR=0,RB=0,P=0,inner=0.62,src='l',ges={l:null,r:null},gs={l:{x:0,y:0,on:false},r:{x:0,y:0,on:false}};
+var padId=null,g=new Map(),stick={x:0,y:0};
+for(var i=0;i<n;i++)names.push('B'+(i+1));
+var clamp=function(v,a,b){return Math.max(a,Math.min(b,v))};
+var f=function(v){return v.toFixed(2)};
+
+function build(){
+  els.forEach(function(e){e.remove()});els=[];
+  for(var i=0;i<n;i++){var e=document.createElementNS('http://www.w3.org/2000/svg','g');e.setAttribute('class','btn');e.innerHTML='<path/><text/>';ring.appendChild(e);els.push(e)}
+  $('cnt').textContent=n;layout();refresh();
+}
+function layout(){
+  S=stage.clientWidth;if(!S)return;C=S/2;P=S*0.47;R=P*inner;
+  BR=(P-R)/2;RB=(P+R)/2;
+  pad.style.cssText='left:'+(C-P)+'px;top:'+(C-P)+'px;width:'+2*P+'px;height:'+2*P+'px';core.style.cssText='left:'+(C-R)+'px;top:'+(C-R)+'px;width:'+2*R+'px;height:'+2*R+'px';
+  ov.setAttribute('viewBox','0 0 '+S+' '+S);ring.setAttribute('viewBox','0 0 '+S+' '+S);
+  pos=[];
+  els.forEach(function(e,i){
+    var a=(rot+i*360/n-90)*Math.PI/180,x=C+RB*Math.cos(a),y=C+RB*Math.sin(a);pos.push([x,y]);
+    wedge(e,i,x,y);
+    
+  });
+  moveDot();
+}
+function moveDot(){dot.style.left=(C+stick.x*P)+'px';dot.style.top=(C-stick.y*P)+'px'}
+function hitBtn(x,y){
+  var dx=x-C,dy=y-C,d=Math.hypot(dx,dy);
+  if(!n||d<R||d>P)return -1;
+  var th=Math.atan2(dy,dx)*180/Math.PI+90-rot,rel=((th%360)+360)%360;
+  return Math.floor(rel/(360/n)+0.5)%n;
+}
+function origin(i,p){var k=Math.hypot(p.x-C,p.y-C)/RB;return[C+(pos[i][0]-C)*k,C+(pos[i][1]-C)*k]}
+function wedge(e,i,x,y){
+  var a=(rot+i*360/n-90)*Math.PI/180,h=Math.min(Math.PI/n,3.1),Po=P-1,Ri=R+1,big=2*h>Math.PI?1:0;
+  var q=function(r,t){return (C+r*Math.cos(t)).toFixed(1)+' '+(C+r*Math.sin(t)).toFixed(1)};
+  e.firstChild.setAttribute('d','M'+q(Po,a-h)+'A'+Po+' '+Po+' 0 '+big+' 1 '+q(Po,a+h)+'L'+q(Ri,a+h)+'A'+Ri+' '+Ri+' 0 '+big+' 0 '+q(Ri,a-h)+'Z');
+  var t=e.lastChild;t.setAttribute('x',x);t.setAttribute('y',y);
+  t.setAttribute('font-size',Math.max(8,Math.min(BR*0.8,2*h*RB*0.9/Math.max(3,names[i].length*0.62))));
+  t.textContent=names[i];
+}
+function refresh(){
+  var held=[];g.forEach(function(q){held.push(q.i)});['l','r'].forEach(function(k){var q2=ges[k];if(q2&&q2.i>=0)held.push(q2.i)});
+  els.forEach(function(e,i){
+    var act=held.indexOf(i)>-1;
+    e.classList.toggle('on',act);
+    e.classList.toggle('dim',(padId!==null||(src!=='b'&&((ges.l&&ges.l.core)||(ges.r&&ges.r.core))))&&!act);
+    e.classList.toggle('sel',edit&&i===sel);
+  });
+}
+function drawGrid(){
+  var cs=getComputedStyle(document.documentElement),l=cs.getPropertyValue('--line'),a=cs.getPropertyValue('--acc');
+  gx.clearRect(0,0,240,240);gx.strokeStyle=l;gx.lineWidth=2;gx.strokeRect(1,1,238,238);
+  gx.beginPath();gx.moveTo(120,0);gx.lineTo(120,240);gx.moveTo(0,120);gx.lineTo(240,120);gx.stroke();
+  gx.beginPath();gx.arc(120,120,110,0,6.2832);gx.stroke();gx.setLineDash([4,4]);gx.beginPath();gx.arc(120,120,110*inner,0,6.2832);gx.stroke();gx.setLineDash([]);
+  if(padId!==null){gx.fillStyle=a;gx.beginPath();gx.arc(120+stick.x*110,120-stick.y*110,9,0,6.2832);gx.fill()}
+  ['l','r'].forEach(function(k){if(gs[k].on){gx.fillStyle=k==='l'?'#3ba3c7':'#d65db1';gx.beginPath();gx.arc(120+gs[k].x*110,120-gs[k].y*110,8,0,6.2832);gx.fill()}});
+}
+function log(t){
+  var d=document.createElement('div');d.textContent=t;$('lg').prepend(d);
+  while($('lg').children.length>6)$('lg').lastChild.remove();
+  $('rb').textContent=t;
+}
+function pt(e){var r=stage.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+function moveStick(p){
+  var dx=(p.x-C)/P,dy=(C-p.y)/P,m=Math.hypot(dx,dy);
+  if(m>1){dx/=m;dy/=m}
+  stick={x:dx,y:dy};$('rs').textContent='X '+f(dx)+'  Y '+f(dy);moveDot();drawGrid();
+}
+function drawOv(q,p,tag){
+  var a=clamp(q.a,0,q.L),fx=q.bx+q.ux*a,fy=q.by+q.uy*a;
+  ovg[tag||'t'].innerHTML='<line x1="'+q.bx+'" y1="'+q.by+'" x2="'+(q.bx+q.ux*q.L)+'" y2="'+(q.by+q.uy*q.L)+'" stroke-dasharray="6 6"/>'+
+  '<line x1="'+(fx-q.vx*P)+'" y1="'+(fy-q.vy*P)+'" x2="'+(fx+q.vx*P)+'" y2="'+(fy+q.vy*P)+'"/>'+
+  '<circle cx="'+p.x+'" cy="'+p.y+'" r="12"/>';
+}
+
+stage.addEventListener('pointerdown',function(e){
+  e.preventDefault();var p=pt(e);
+  if(Math.hypot(p.x-C,p.y-C)<=R){
+    if(padId===null){padId=e.pointerId;stage.setPointerCapture(e.pointerId);dot.classList.add('show');moveStick(p);refresh()}
+    return;
+  }
+  var hit=hitBtn(p.x,p.y);
+  if(hit<0)return;
+  if(edit){sel=hit;$('nm').disabled=false;$('nm').value=names[hit];refresh();return}
+  if(padId!==null)return;
+  stage.setPointerCapture(e.pointerId);
+  var o=origin(hit,p);g.set(e.pointerId,{i:hit,bx:o[0],by:o[1],s0x:p.x,s0y:p.y,moved:false,x:0,y:0});
+  $('rb').textContent=names[hit]+' X 0.00  Y 0.00';refresh();
+});
+stage.addEventListener('pointermove',function(e){
+  var p=pt(e);
+  if(e.pointerId===padId){moveStick(p);return}
+  var q=g.get(e.pointerId);if(!q)return;
+  var dx=C-q.bx,dy=C-q.by,D=Math.hypot(dx,dy);
+  q.ux=dx/D;q.uy=dy/D;q.vx=-q.uy;q.vy=q.ux;q.L=D+P;
+  var ox=p.x-q.bx,oy=p.y-q.by;q.a=ox*q.ux+oy*q.uy;var b=ox*q.vx+oy*q.vy;
+  if(Math.hypot(p.x-q.s0x,p.y-q.s0y)>10)q.moved=true;
+  q.x=clamp(q.a/q.L*sens,0,1);q.y=clamp(b/P*sens,-1,1);
+  if(q.moved){drawOv(q,p);$('rb').textContent=names[q.i]+' X '+f(q.x)+'  Y '+f(q.y)}
+});
+function end(e){
+  if(e.pointerId===padId){padId=null;stick={x:0,y:0};dot.classList.remove('show');$('rs').textContent='released';moveDot();drawGrid()}
+  var q=g.get(e.pointerId);
+  if(q){g.delete(e.pointerId);ovg.t.innerHTML='';
+    log(q.moved?names[q.i]+' drag released at '+f(q.x):'single tap: '+names[q.i])}
+  refresh();
+}
+stage.addEventListener('pointerup',end);
+stage.addEventListener('pointercancel',end);
+
+function setCount(k){
+  n=clamp(k,0,32);
+  while(names.length<n)names.push('B'+(names.length+1));
+  names.length=Math.max(n,names.length>n?n:names.length);
+  if(sel>=n){sel=-1;$('nm').value='';$('nm').disabled=true}
+  build();
+}
+$('minus').onclick=function(){setCount(n-1)};
+$('plus').onclick=function(){setCount(n+1)};
+$('rot').oninput=function(e){rot=+e.target.value;$('rotv').textContent=rot+'°';layout()};
+$('sens').oninput=function(e){sens=e.target.value/100;$('sensv').textContent=e.target.value+'%'};
+$('edit').onclick=function(){
+  edit=!edit;this.setAttribute('aria-pressed',edit);this.textContent=edit?'On':'Off';
+  stage.classList.toggle('edit',edit);
+  if(!edit){sel=-1;$('nm').value='';$('nm').disabled=true}
+  refresh();
+};
+$('nm').oninput=function(e){if(sel<0)return;names[sel]=e.target.value||('B'+(sel+1));els[sel].querySelector('text').textContent=names[sel]};
+$('inner').oninput=function(e){inner=e.target.value/100;$('innerv').textContent=e.target.value+'%';layout();drawGrid()};
+$('src').onchange=function(e){src=e.target.value;ges.l=ges.r=null;ovg.l.innerHTML=ovg.r.innerHTML='';refresh()};
+var DZ=0.03,CR=0.25,GR=150,ovg={};
+['t','l','r'].forEach(function(k){var g2=document.createElementNS('http://www.w3.org/2000/svg','g');ov.appendChild(g2);ovg[k]=g2});
+$('hold').oninput=function(e){GR=+e.target.value;$('holdv').textContent=GR+'ms'};
+$('czone').oninput=function(e){CR=e.target.value/100;$('czonev').textContent=e.target.value+'%'};
+function calc(q,p){
+  var dx=C-q.bx,dy=C-q.by,D=Math.hypot(dx,dy);
+  q.ux=dx/D;q.uy=dy/D;q.vx=-q.uy;q.vy=q.ux;q.L=D+P;
+  var ox=p.x-q.bx,oy=p.y-q.by;q.a=ox*q.ux+oy*q.uy;var b=ox*q.vx+oy*q.vy;
+  if(Math.hypot(p.x-q.s0x,p.y-q.s0y)>12)q.moved=true;
+  q.x=clamp(q.a/q.L*sens,0,1);q.y=clamp(b/P*sens,-1,1);
+}
+function edgeStick(s,k){var ge=ges[k];
+  if(!s.on){
+    if(ge){if(ge.i>=0)log(ge.moved?names[ge.i]+' drag released at '+f(ge.x):'single tap: '+names[ge.i]);ges[k]=null;ovg[k].innerHTML='';refresh()}
+    return;
+  }
+  var m=Math.hypot(s.x,s.y),p={x:C+s.x*P,y:C-s.y*P};
+  if(!ge){
+    ge=ges[k]={core:m<=inner,i:-1,moved:false,x:0,y:0,s0x:p.x,s0y:p.y};
+    if(!ge.core&&!edit){ge.i=hitBtn(p.x,p.y);
+      if(ge.i>=0){var o=origin(ge.i,p);ge.bx=o[0];ge.by=o[1]}}
+    refresh();
+  }
+  if(ge.i>=0){calc(ge,p);if(ge.moved){drawOv(ge,p,k)}}
+}
+function poll(){
+  var pads=navigator.getGamepads?navigator.getGamepads():[],pd=null;
+  for(var i=0;i<pads.length;i++)if(pads[i]&&pads[i].connected){pd=pads[i];break}
+  if(!pd){$('gst').textContent='No gamepad found. Press a button on it.';gs.l.on=gs.r.on=false;gdl.classList.remove('show');gdr.classList.remove('show')}
+  else{
+    $('gst').textContent=pd.id.slice(0,48);
+    [['l',0,1],['r',2,3]].forEach(function(t){
+      var s=gs[t[0]],x=pd.axes[t[1]]||0,y=-(pd.axes[t[2]]||0),m=Math.hypot(x,y);
+      if(m>1){x/=m;y/=m;m=1}
+      var now=performance.now();
+      if(m>DZ){s.on=true;s.hold=false;s.lm=m;s.lt=now}
+      else if(s.on&&(s.hold||s.lm<=CR)&&now-s.lt<GR){s.hold=true;x=0;y=0}
+      else{s.on=false;s.hold=false}
+      s.x=x;s.y=y;
+      var d=t[0]==='l'?gdl:gdr;d.classList.toggle('show',s.on);d.style.opacity=s.hold?0.45:1;d.style.left=(C+x*P)+'px';d.style.top=(C-y*P)+'px';
+      $(t[0]==='l'?'gls':'grs').textContent=s.on?'X '+f(x)+'  Y '+f(y):'rest';
+    });
+    if(src==='b'){edgeStick(gs.l,'l');edgeStick(gs.r,'r')}else edgeStick(gs[src],src);
+    ['l','r'].forEach(function(k){var g3=ges[k];if(g3&&g3.i>=0)$(k==='l'?'gls':'grs').textContent+=' → '+names[g3.i]+' '+f(g3.x)});
+  }
+  drawGrid();requestAnimationFrame(poll);
+}
+if(window.ResizeObserver)new ResizeObserver(layout).observe(stage);else window.addEventListener('resize',layout);
+build();drawGrid();poll();
+})();
+</script>
+</body>
+</html>
